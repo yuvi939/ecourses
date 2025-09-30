@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quiz Tournament</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#9aa4b2; --glass: rgba(255,255,255,0.04);
+      --success:#16a34a; --danger:#ef4444;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial; background:linear-gradient(135deg,#071021 0%, #071b2a 60%); color:#e6eef6; min-height:100vh; padding:28px;}
+    .app{max-width:1100px;margin:0 auto}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:12px;align-items:center}
+
+    .card{background:linear-gradient(180deg,var(--card), rgba(10,16,24,0.7)); border-radius:12px;padding:16px; box-shadow:0 6px 18px rgba(4,9,16,0.6);}
+
+    /* players panel */
+    .players{display:flex;gap:16px;margin-bottom:16px}
+    .panel{flex:1}
+    .add{display:flex;gap:8px}
+    input[type=text]{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+    button{border:0;padding:10px 12px;border-radius:8px;background:var(--accent);color:#021018;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+
+    .players-list{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}
+    .player-pill{padding:8px 12px;background:rgba(255,255,255,0.03);border-radius:999px;display:flex;gap:8px;align-items:center}
+    .player-pill span.name{font-weight:600}
+    .player-pill small{color:var(--muted);font-size:12px}
+
+    /* bracket */
+    .bracket{display:flex;gap:12px;overflow:auto;padding:12px;margin-top:16px}
+    .round{min-width:220px}
+    .match{margin-bottom:12px;padding:10px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.03)}
+    .match p{margin:6px 0}
+    .winner{color:var(--success);font-weight:700}
+
+    /* modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.6);display:flex;align-items:center;justify-content:center;z-index:40}
+    .modal{width:520px;background:linear-gradient(180deg,#071726,#0b1b2a);padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.04)}
+    .question{font-size:18px;margin-bottom:12px}
+    .answers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .btn-answer{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit;cursor:pointer}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+    @media (max-width:700px){.modal{width:92%}.bracket{flex-direction:column}.players{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Soham cha Bazaar🎯</h1>
+      <div class="controls">
+        <button id="resetBtn" class="ghost">Reset</button>
+        <button id="startBtn">Start Tournament</button>
+      </div>
+    </header>
+
+    <div class="players card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Players</strong>
+        <small class="muted">"ज्यांना ज्यांना सोहमचा बाजार उठवायचं आहे, त्यांनी इथे नाव नोंदणी करा.</small>
+      </div>
+      <div class="add" style="margin-top:12px">
+        <input id="playerName" type="text" placeholder="Enter player name (eg. Alice)" />
+        <button id="addPlayerBtn">Add</button>
+      </div>
+      <div class="players-list" id="playersList"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <strong>Bracket</strong>
+      <div id="bracket" class="bracket" aria-live="polite"></div>
+    </div>
+
+    <footer>krupaya laksha dya ikde soham cha bazaar uthvnare tyamule tya lvdu la kaahi kalu deu nka</footer>
+  </div>
+
+  <!-- Modal for match questions -->
+  <div id="modalWrap" style="display:none" class="modal-backdrop">
+    <div class="modal">
+      <div id="matchInfo" style="font-size:14px;color:var(--muted);margin-bottom:8px"></div>
+      <div class="question" id="qText">Question text</div>
+      <div class="answers" id="answers"></div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <div id="progress" style="color:var(--muted);font-size:13px"></div>
+        <div id="scoreBoard" style="font-weight:700"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ======= Simple question bank ======
+    const QUESTION_BANK = [
+      {q:'soham kutlya gavcha ahhe?', a:['mhasve','mumbai','Satara','Kolhapur'], correct:0},
+      {q:'soham la girlfriend aahe ka ?', a:['ha','vataty','bf ahhe','kon patnare l**dyala'], correct:2},
+      {q:'soham chya girfriend ch nav?', a:['srushti','balusha','favda','rakhi sawant'], correct:2},
+      {q:'soham ch lagn kdhi honare?', a:['lavkarach','2divsat','kadhich nahi','sanyas'], correct:1},
+      {q:'soham chya angat kiti kide hyti?', a:['khupcch','ati','sangu shakat nahi','toch kida hy'], correct:0},
+      {q:'soham chya aavadtya mdm?', a:['badekar','shradha','gharge','nikhil'], correct:0},
+      {q:'soham gay aahe ka?', a:['ho','50 50','pahilyapasun','ny pn gay gt vagto'], correct:1},
+      {q:'soham mde g**d msti hy ka?', a:['100%','1000%','100000%','infinity'], correct:2},
+      {q:'soham la kut kut a**ghalaychi savay aahe?', a:['saglikde','timing la ','sada n kada','everywhere'], correct:1},
+      {q:'soham jr bhudhwar pethet gela tr kiti boli lagel?', a:['300','400','50','ghya fukat'], correct:3}
+    ];
+
+    // ======= App state =======
+    let players = []; // array of {id,name}
+    let bracket = []; // array of rounds, each round is array of matches {p1,p2,winner}
+    let currentMatch = null; // {roundIdx, matchIdx, players: [p1,p2], scores:{id:score}}
+
+    const playersListEl = document.getElementById('playersList');
+    const playerNameInput = document.getElementById('playerName');
+    const addPlayerBtn = document.getElementById('addPlayerBtn');
+    const startBtn = document.getElementById('startBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const bracketEl = document.getElementById('bracket');
+    const modalWrap = document.getElementById('modalWrap');
+    const qText = document.getElementById('qText');
+    const answersEl = document.getElementById('answers');
+    const matchInfo = document.getElementById('matchInfo');
+    const progressEl = document.getElementById('progress');
+    const scoreBoard = document.getElementById('scoreBoard');
+
+    // ======= helpers ======
+    function uid(){return Math.random().toString(36).slice(2,9)}
+    function renderPlayers(){
+      playersListEl.innerHTML='';
+      players.forEach(p=>{
+        const el=document.createElement('div'); el.className='player-pill';
+        el.innerHTML = `<span class="name">${escapeHtml(p.name)}</span> <small>(${p.id})</small> <button data-id="${p.id}" style="margin-left:8px" class="ghost">x</button>`;
+        playersListEl.appendChild(el);
+        el.querySelector('button').addEventListener('click',()=>{
+          players = players.filter(x=>x.id!==p.id); renderPlayers();
+        });
+      });
+    }
+    function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+    addPlayerBtn.addEventListener('click',()=>{
+      const name = playerNameInput.value.trim();
+      if(!name) return alert('Enter player name');
+      players.push({id:uid(), name}); playerNameInput.value=''; renderPlayers();
+    });
+    playerNameInput.addEventListener('keyup',e=>{ if(e.key==='Enter') addPlayerBtn.click(); });
+
+    resetBtn.addEventListener('click',()=>{
+      if(!confirm('Reset the tournament and players?')) return; players=[]; bracket=[]; renderPlayers(); renderBracket();
+    });
+
+    // ======= bracket creation ======
+    function startTournament(){
+      if(players.length<2) return alert('Add at least 2 players');
+      // if odd, add a bye by cloning last player (or you could add AI)
+      let pool = [...players];
+      // shuffle
+      pool = pool.sort(()=>Math.random()-0.5);
+      // if odd, push a bye placeholder
+      if(pool.length % 2 === 1){ pool.push({id:'bye-'+uid(), name:'BYE'}); }
+
+      // create initial round matches
+      const matches = [];
+      for(let i=0;i<pool.length;i+=2){ matches.push({p1:pool[i], p2:pool[i+1], winner:null}); }
+      bracket = [matches];
+      renderBracket();
+      // start playing matches sequentially
+      playNextMatch(0,0);
+    }
+
+    startBtn.addEventListener('click',startTournament);
+
+    function renderBracket(){
+      bracketEl.innerHTML='';
+      bracket.forEach((round,ri)=>{
+        const col = document.createElement('div'); col.className='round card';
+        col.innerHTML = `<strong>Round ${ri+1}</strong>`;
+        round.forEach((m,mi)=>{
+          const mm = document.createElement('div'); mm.className='match';
+          const p1 = m.p1?m.p1.name:'-';
+          const p2 = m.p2?m.p2.name:'-';
+          const winner = m.winner?`<div class="winner">Winner: ${escapeHtml(m.winner.name)}</div>`:'';
+          mm.innerHTML = `<p>${escapeHtml(p1)} <small>vs</small> ${escapeHtml(p2)}</p>${winner}`;
+          col.appendChild(mm);
+        });
+        bracketEl.appendChild(col);
+      });
+    }
+
+    // ======= match playing logic =======
+    async function playNextMatch(roundIdx, matchIdx){
+      if(roundIdx >= bracket.length) return finishTournament();
+      const round = bracket[roundIdx];
+      if(matchIdx >= round.length){
+        // finish round -> build next round
+        const winners = round.map(m=>m.winner);
+        if(winners.length===1){ finishTournament(); return; }
+        // if odd number of winners, add BYE
+        let nextPool = winners.slice();
+        if(nextPool.length%2===1){ nextPool.push({id:'bye-'+uid(), name:'BYE'}); }
+        const nextMatches = [];
+        for(let i=0;i<nextPool.length;i+=2){ nextMatches.push({p1:nextPool[i], p2:nextPool[i+1], winner:null}); }
+        bracket.push(nextMatches); renderBracket();
+        // start next round
+        return playNextMatch(roundIdx+1, 0);
+      }
+
+      const match = round[matchIdx];
+      // if someone is BYE, auto-advance other
+      if(match.p1 && match.p1.name.startsWith('BYE')){ match.winner = match.p2; renderBracket(); return playNextMatch(roundIdx, matchIdx+1); }
+      if(match.p2 && match.p2.name.startsWith('BYE')){ match.winner = match.p1; renderBracket(); return playNextMatch(roundIdx, matchIdx+1); }
+
+      // start an interactive match
+      await playMatch(roundIdx, matchIdx, match.p1, match.p2);
+      renderBracket();
+      // small pause
+      setTimeout(()=> playNextMatch(roundIdx, matchIdx+1), 600);
+    }
+
+    function finishTournament(){
+      const final = bracket[bracket.length-1][0];
+      alert('Tournament finished! Champion: ' + (final.winner?final.winner.name:'Unknown'));
+    }
+
+    function getRandomQuestions(n){
+      const pool = QUESTION_BANK.slice(); const out=[];
+      while(out.length<n && pool.length){ const idx=Math.floor(Math.random()*pool.length); out.push(pool.splice(idx,1)[0]); }
+      return out;
+    }
+
+    function playMatch(roundIdx, matchIdx, p1, p2){
+      return new Promise(resolve=>{
+        const questions = getRandomQuestions(5);
+        let qIndex=0; const scores = {};
+        scores[p1.id]=0; scores[p2.id]=0;
+
+        currentMatch = {roundIdx, matchIdx, players:[p1,p2], scores};
+        showQuestion();
+
+        function showQuestion(){
+          const q = questions[qIndex];
+          matchInfo.textContent = `Match: ${p1.name} vs ${p2.name}`;
+          qText.textContent = q.q;
+          answersEl.innerHTML = '';
+          q.a.forEach((ans,i)=>{
+            const btn = document.createElement('button'); btn.className='btn-answer'; btn.textContent = ans;
+            btn.onclick = ()=>{ handleAnswer(i); };
+            answersEl.appendChild(btn);
+          });
+          progressEl.textContent = `Q ${qIndex+1} / ${questions.length}`;
+          scoreBoard.textContent = `${p1.name}: ${scores[p1.id]}  •  ${p2.name}: ${scores[p2.id]}`;
+          modalWrap.style.display='flex';
+        }
+
+        let turn = 0; // 0 -> p1 answers, 1 -> p2 answers (alternating quickfire)
+        function handleAnswer(selected){
+          const q = questions[qIndex];
+          // award a point if selected equals correct
+          const answeringPlayer = (turn % 2 === 0) ? p1 : p2;
+          if(selected === q.correct){ scores[answeringPlayer.id]++; }
+          turn++; qIndex++;
+          // update scoreboard quickly
+          scoreBoard.textContent = `${p1.name}: ${scores[p1.id]}  •  ${p2.name}: ${scores[p2.id]}`;
+          if(qIndex < questions.length){
+            // next question
+            setTimeout(showQuestion, 350);
+          } else {
+            // match over
+            modalWrap.style.display='none';
+            // decide winner (higher score) - tie breaker: random
+            let winner = scores[p1.id] > scores[p2.id] ? p1 : (scores[p2.id] > scores[p1.id] ? p2 : (Math.random()<0.5? p1 : p2));
+            bracket[roundIdx][matchIdx].winner = winner;
+            resolve();
+          }
+        }
+      });
+    }
+
+    // initial render
+    renderPlayers(); renderBracket();
+
+    // keyboard convenience: close modal with Escape (during match it won't close the match logic)
+    document.addEventListener('keydown', e=>{ if(e.key==='Escape') modalWrap.style.display='none' });
+
+    // small guidance: populate with sample players for quick demo
+    ['Alice','Bob','Carlos','Divya'].forEach(n=>players.push({id:uid(), name:n})); renderPlayers();
+  </script>
+</body>
+</html>
